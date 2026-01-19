@@ -1,0 +1,163 @@
+if game.PlaceId == 131623223084840 then
+
+--------------------------------------------------
+-- Rayfield UI
+--------------------------------------------------
+local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+
+local Window = Rayfield:CreateWindow({
+    Name = "Tester",
+    LoadingTitle = "Testing Baby",
+    LoadingSubtitle = "by jalosy",
+    ToggleUIKeybind = "K",
+    ConfigurationSaving = {
+        Enabled = true,
+        FileName = "Big Hub"
+    }
+})
+
+local Tab = Window:CreateTab("Gifting", nil)
+Tab:CreateSection("Auto Gift & Trade")
+
+--------------------------------------------------
+-- TOGGLE STATES
+--------------------------------------------------
+local autoGiftEnabled = false
+local autoTradeAccept = false
+
+--------------------------------------------------
+-- UI TOGGLES
+--------------------------------------------------
+Tab:CreateToggle({
+    Name = "Auto Gift",
+    CurrentValue = false,
+    Flag = "AutoGift",
+    Callback = function(Value)
+        autoGiftEnabled = Value
+    end,
+})
+
+Tab:CreateToggle({
+    Name = "Auto Accept Trades",
+    CurrentValue = false,
+    Flag = "AutoAcceptTrades",
+    Callback = function(Value)
+        autoTradeAccept = Value
+    end,
+})
+
+--------------------------------------------------
+-- Services
+--------------------------------------------------
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+--------------------------------------------------
+-- Player references
+--------------------------------------------------
+local localPlayer = Players.LocalPlayer
+local backpack = localPlayer:WaitForChild("Backpack")
+
+--------------------------------------------------
+-- Remotes
+--------------------------------------------------
+local Net = ReplicatedStorage:WaitForChild("Packages"):WaitForChild("Net")
+local TradeSendRF = Net["RF/Trade.SendGift"]
+local TradeRespondRF = Net["RF/Trade.RespondToTrade"]
+
+--------------------------------------------------
+-- Humanoid handling
+--------------------------------------------------
+local humanoid
+
+local function setupCharacter(character)
+    humanoid = character:WaitForChild("Humanoid")
+end
+
+if localPlayer.Character then
+    setupCharacter(localPlayer.Character)
+end
+
+localPlayer.CharacterAdded:Connect(setupCharacter)
+
+--------------------------------------------------
+-- Unequip all items
+--------------------------------------------------
+local function unequipAllItems()
+    if humanoid then
+        humanoid:UnequipTools()
+    end
+end
+
+--------------------------------------------------
+-- AUTO GIFT LOOP
+--------------------------------------------------
+task.spawn(function()
+    while true do
+        if autoGiftEnabled then
+            for _, tool in ipairs(backpack:GetChildren()) do
+                if not autoGiftEnabled then break end
+                if tool:IsA("Tool") then
+                    for _, player in ipairs(Players:GetPlayers()) do
+                        if player ~= localPlayer then
+                            TradeSendRF:InvokeServer(player)
+                            break
+                        end
+                    end
+                    task.wait(0.3)
+                end
+            end
+        end
+        task.wait(1)
+    end
+end)
+
+--------------------------------------------------
+-- AUTO EQUIP LOOP (for gifting)
+--------------------------------------------------
+task.spawn(function()
+    while true do
+        if autoGiftEnabled and humanoid then
+            for _, tool in ipairs(backpack:GetChildren()) do
+                if not autoGiftEnabled then break end
+                if tool:IsA("Tool") then
+                    humanoid:EquipTool(tool)
+                    task.wait(1)
+                end
+            end
+        end
+        task.wait(1)
+    end
+end)
+
+--------------------------------------------------
+-- AUTO ACCEPT TRADE LOOP
+--------------------------------------------------
+task.spawn(function()
+    while true do
+        if autoTradeAccept then
+            for _, player in ipairs(Players:GetPlayers()) do
+                if not autoTradeAccept then break end
+                if player ~= localPlayer then
+                    pcall(function()
+                        TradeRespondRF:InvokeServer(tostring(player.UserId), true)
+                    end)
+                    task.wait(1)
+                end
+            end
+        end
+        task.wait(2)
+    end
+end)
+
+--------------------------------------------------
+-- Auto unequip on respawn (trade accept)
+--------------------------------------------------
+localPlayer.CharacterAdded:Connect(function()
+    task.wait(1)
+    if autoTradeAccept then
+        unequipAllItems()
+    end
+end)
+
+end
